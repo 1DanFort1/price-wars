@@ -1,3 +1,4 @@
+import {scenarioPhoto,icon} from './visual.js'
 import {cases} from './cases.mjs'
 import {roundCase,marketSize,unitCost} from './company.mjs'
 import {rub} from './engine.mjs'
@@ -6,7 +7,8 @@ export const guide=`<h2>Как играть</h2><p>Ваша компания п�
 <ol><li>Прочитайте ситуацию и договоритесь об одном действии.</li><li>Сравните затраты сейчас и пользу в следующих раундах. Смотрите на цену, качество и репутацию.</li><li>Капитан отправляет решение. После раунда посмотрите, на чём компания заработала.</li></ol><p>Все компании делят общий рынок. Низкая цена помогает привлечь клиентов, высокая оставляет больше денег с продажи. При пропуске игра применит указанный в задании вариант.</p>`
 export function prompt(game){
  const scene=roundCase(game)
- return `<section class="brief"><small>Раунд ${game.round} из ${game.deck.length} · ${scene.type}</small><h2>${scene.title}</h2><p>${scene.situation}</p><p><strong>${scene.question}</strong></p><small>Розничный рынок — ${marketSize(scene,game.rows.length)} покупателей${scene.contract?' · оптовый заказ отдельно':''}.</small></section>`
+ return `<div class="${document.body.classList.contains('host')?'project-brief':'player-brief'}"><small>Раунд ${game.round} из ${game.deck.length} · ${scene.type}</small><h2>${scene.title}</h2>
+ <div class="brief-layout">${scenarioPhoto(game)}<div><p>${scene.situation}</p><p class="question">${icon('info')} <strong>${scene.question}</strong></p><small>Розничный рынок — ${marketSize(scene,game.rows.length)} покупателей${scene.contract?' · оптовый заказ отдельно':''}.</small></div></div></div>`
 }
 const cost=o=>o.cost?'Разовые расходы · '+rub(o.cost):'Без разовых расходов'
 export function options(game,team,selected){
@@ -54,11 +56,14 @@ export function history(game,t){
  }).join('')}</details>`
 }
 export function ranking(game,tag,money){
- return `<section class="scroll"><table><thead><tr><th>Место</th><th>Компания</th><th>Действие и результат</th><th>Покупатели</th><th>Выручка</th><th>Расходы</th><th>Прибыль</th><th>Капитал</th></tr></thead><tbody>
+ const leader=game.rows[0],record=leader.log.at(-1)
+ const place=n=>`<span class="place ${n<=3?'place-'+n:''}">${n}</span>`
+ const explanation=`${roundCase(game).title}. У лидера раунда по капиталу ${rub(leader.balance)}. Выручка за этот ход составила ${rub(record.revenue)}, расходы — ${rub(record.costs)}.${record.cash?' Инвестор пополнил капитал на '+rub(record.cash)+'.':''}`
+ return `<div class="result-table"><table><thead><tr><th>Место</th><th>Компания</th><th>Действие и результат</th><th>Покупатели</th><th>Прибыль</th><th>Капитал</th></tr></thead><tbody>
  ${game.rows.map(t=>{
-  const r=t.log.at(-1),rank=game.rows.findIndex(a=>a.balance===t.balance)+1
-  return `<tr><td>${rank}</td><td>${tag(t)}</td><td class="outcome"><b>${roundCase(game).options[r.choice].name}</b>${r.auto?'<small>При пропуске</small>':''}<small>${consequence(r)} ${more(r)}</small></td>
-   <td>${t.customers}</td><td>${rub(r.revenue)}</td><td>${rub(r.costs)}</td><td>${money(r.profit)}</td><td><strong>${rub(t.balance)}</strong></td></tr>`
- }).join('')}</tbody></table></section>
- <details><summary>Вопрос для обсуждения</summary>Какие расходы окупились в этом раунде? Какие решения повлияют на продажи или расходы позже?</details>`
+   const r=t.log.at(-1),rank=game.rows.findIndex(a=>a.balance===t.balance)+1
+   return `<tr><td data-label="Место">${place(rank)}</td><td data-label="Компания">${tag(t)}</td><td class="outcome" data-label="Решение"><div><b>${roundCase(game).options[r.choice].name}</b>${r.auto?'<small>При пропуске</small>':''}<small>${consequence(r)} ${more(r)}</small></div></td>
+   <td data-label="Покупатели">${t.customers}</td><td data-label="Прибыль">${money(r.profit)}</td><td data-label="Капитал"><strong>${rub(t.balance)}</strong></td></tr>`
+ }).join('')}</tbody></table></div>
+ <div class="discussion">${icon('info')} <strong>Итог раунда.</strong> ${explanation}</div>`
 }

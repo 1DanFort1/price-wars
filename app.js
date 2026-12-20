@@ -1,14 +1,15 @@
-import {cases,newDeck} from './cases.mjs'
+import {icon,cup} from './visual.js'
+import {newDeck} from './cases.mjs'
 import {newCompany,roundCase,settleCompanies,encode,rolls} from './company.mjs'
 import * as view2 from './view2.js'
 import {stories} from './stories.js'
-import {events,market,unit,initial,rub,strategies,settle,scenario} from './engine.mjs'
+import {events,market,unit,rub,strategies,settle} from './engine.mjs'
 import {uid,link,connected,connect,save,now} from './store.js'
 const version2=()=>g?.version===2
 const $=s=>document.querySelector(s), main=$('main'), dialog=$('dialog')
 const [route,query]=location.hash.slice(1).split('?')
-const host=route==='/host'
-const requested=new URLSearchParams(query).get('room')
+const host=!route||route==='/host'
+let requested=new URLSearchParams(query).get('room')
 const room=/^[0-9]{4}$/.test(requested)?requested:String(1000+Math.floor(Math.random()*9000))
 const go=(path,code)=>{location.hash='/'+path+'?room='+code}
 window.onhashchange=()=>location.reload()
@@ -28,24 +29,42 @@ const fail=(msg)=>{
 }
 const debt=t=>t.balance<0?' <em>В долгу</em>':''
 function header(){
- return `<header><b>Ценовые войны <small class="version">2.0</small></b>${!host&&g?.round?btn('help','Как играть','small'):''}<span id="net"></span>${requested&&(host||!g?.round)?'Комната '+room:''}</header>`
+ const lobby=g?.phase==='lobby', result=['results','final'].includes(g?.phase)
+ return `<header class="mast"><a class="brand" href="#/host">${icon('logo')}<span>Ценовые войны</span></a>
+ ${host?`<nav aria-label="Этапы игры"><a href="#/host" class="${!requested?'current':''}">Главная</a>
+ ${requested?`<span class="${lobby?'current':''}">Лобби</span><span class="${!lobby&&!result?'current':''}">Игра</span><span class="${result?'current':''}">Результаты</span>`:''}</nav>`:''}
+ <div class="mast-tools"><span id="net" role="status"></span>${btn('help','Как играть?','small')}${requested&&host?'<span class="room-chip">Комната '+room+'</span>':''}</div></header>`
 }
+let qrMemo={}
 function lobby(){
  const url=(link||location.href.split('#')[0])+'#/play?room='+room
- const qr=qrcode(0,'M')
- qr.addData(url)
- qr.make()
+ if(qrMemo.url!==url){
+  const qr=qrcode(0,'M')
+  qr.addData(url)
+  qr.make()
+  qrMemo={url,markup:qr.createSvgTag(6)}
+ }
  const list=Object.entries(teams)
- return `<div class="grid"><section class="center"><h2>Вход для капитанов</h2>
- <div class="qr">${qr.createSvgTag(6)}</div><div class="code">${room}</div>
- <a href="${esc(url)}">${esc(url)}</a></section>
- <div><section><h2>Настройки занятия</h2>
- <details id="extras"><summary>Формат занятия</summary><select id="mode"><option value="random">Случайные события</option><option value="classic" ${mode==='classic'?'selected':''}>Шесть раундов для занятия</option></select><small>Сценарии перемешиваются. Когда все ответят или время истечёт, итоги откроются сами.</small></details>
+ return `<div class="lobby">
+ <section class="invite"><div class="line"><h2>Комната</h2><strong class="code">${room}</strong></div>
+ <small>Капитаны сканируют QR-код</small><div class="qr">${qrMemo.markup}</div>
+ <div class="invite-link"><a href="${esc(url)}">${esc(url)}</a>${btn('copy',icon('copy')+'<span>Копировать</span>','small')}</div></section>
+ <section class="joined"><h2 class="with-icon">${icon('users')} Команды · ${list.length}</h2>
+ ${list.map(([id,name],index)=>`<div class="line">${tag({name,index})}${btn('remove:'+id,'Удалить','small')}</div>`).join('')||'<p class="muted">Ждём капитанов…</p>'}</section>
+ <section class="settings"><h2 class="with-icon">${icon('settings')} Настройки игры</h2>
  <div class="pair"><label>Раундов<input type="number" id="count" min="1" max="25" value="${mode==='classic'?6:count}" ${mode==='classic'?'disabled':''}></label>
  <label>Секунд на раунд<input type="number" id="seconds" min="5" max="3600" value="${seconds}"></label></div>
- ${btn('start','Начать игру','wide')}</section><section><h2>Команды · ${list.length}</h2>
- ${list.map(([id,name],index)=>`<div class="line">${tag({name,index})}${btn('remove:'+id,'Удалить','small')}</div>`).join('')||'Ждём капитанов…'}</section></div></div>`
+ <details id="extras"><summary>Формат занятия</summary><select id="mode" aria-label="Формат занятия"><option value="random">Случайные события</option><option value="classic" ${mode==='classic'?'selected':''}>Шесть раундов для занятия</option></select></details>
+ ${btn('start',icon('play')+'Начать игру','wide')}</section></div>`
 }
+function home(){
+ return `<section class="hero"><img class="hero-photo" src="office.webp" alt="" width="1440" height="820" fetchpriority="high">
+ <div class="hero-content"><small>Бизнес-стратегия для команд</small><h1>Ценовые войны</h1>
+ <p>Управляйте ИТ-компанией, принимайте решения и боритесь за клиентов. Победит команда с самым большим капиталом.</p>
+ <div class="actions">${btn('create',icon('play')+'Создать игру')}${btn('help',icon('info')+'Как играть?','alt')}</div>
+ <p class="connection-note" id="startStatus" role="status"></p></div></section>`
+}
+
 const lesson=`<h2>Как играть</h2><p>Вы управляете ИТ-компанией и продаёте лицензии на программы. На старте у вас 100 000 ₽. Победит команда с самым большим капиталом в конце игры.</p>
 <ol><li>Обсудите новости рынка. Покупатели выбирают между всеми командами.</li><li>Назначьте цену. Дешёвые лицензии обычно привлекают больше людей, дорогие приносят больше с продажи.</li><li>Выберите, куда направить деньги. Реклама работает один ход, улучшения помогают со следующего раунда, экономия сокращает расходы.</li></ol>
 <p>Из выручки вычитаются обслуживание клиентов, содержание компании, вложения и возможные штрафы. Прибыль прибавляется к капиталу, убыток его уменьшает.</p><small>Капитан отправляет одно решение. При пропуске хода действуют 190 ₽ и экономия. Если начать ход в долгу, придётся заплатить 3 000 ₽ процентов.</small>`
@@ -64,11 +83,21 @@ function eventCard(){
  if(e.fine||e.fee)facts.push('Сбор '+(e.fine?'при цене 140 ₽':'для всех')+' '+rub(e.fine||e.fee)+', с экономией '+rub((e.fine||e.fee)/2))
  return `<section class="news"><small>${host?'Раунд '+g.round+' из '+g.deck.length:'1. Что произошло на рынке'}</small><h2>${e.title}</h2><p>${story}</p><div class="facts">${facts.join(' · ')}</div><p class="question">${question}</p></section>`
 }
-function running(){
- if(g.phase==='closed')return '<section><h2>Приём завершён. Считаем результаты…</h2></section>'
- return `<div class="grid round-grid">${version2()?view2.prompt(g):eventCard()}<section class="center timer"><div id="clock"></div>${btn('pause',g.paused?'Продолжить':'Пауза','alt')}${btn('more','+30 сек','alt')}<br>${btn('close','Завершить раунд досрочно','small')}</section></div>
- ${version2()?view2.options(g):''}<h2>${progress()}</h2><section class="roster">${g.rows.map(t=>`<div class="line">${tag(t)}${picks[t.id]?'<strong class="green">Принято</strong>':'<span>Обсуждают</span>'+(g.paused?'':btn('manual:'+t.id,'Ввести вручную','small'))}</div>`).join('')}</section>`
+function readyMeter(){
+ const count=host?ready():Math.max(g.ready||0,picks[uid]?1:0)
+ return `<strong id="countReady">${progress()}</strong><progress id="readyMeter" aria-label="Готовность команд" value="${count}" max="${g.rows.length}"></progress>`
 }
+function running(){
+ if(g.phase==='closed')return '<section><h2>Считаем результаты…</h2></section>'
+ const assignment=version2()?view2.prompt(g):eventCard()
+ return `<div class="round-layout"><div class="round-main">${assignment}
+ ${version2()?'<h3 class="choices-title">Варианты решения</h3>'+view2.options(g):''}</div>
+ <aside class="round-sidebar"><section class="timer"><div class="timer-head">${icon('clock')}<strong id="clock"></strong></div>
+ <div class="timer-actions">${btn('pause',g.paused?'Продолжить':'Пауза','small')}${btn('more','+30 сек','small')}${btn('close','Завершить досрочно','small')}</div></section>
+ <section>${readyMeter()}</section><section class="roster"><h3>Статус команд</h3>
+ ${g.rows.map(t=>`<div class="line">${tag(t)}${picks[t.id]?`<span class="green">${icon('check')} Готово</span>`:'<span class="muted">Обсуждают</span>'+(g.paused?'':btn('manual:'+t.id,'Ввести вручную','small'))}</div>`).join('')}</section></aside></div>`
+}
+
 function choice(id){
  if(version2())return view2.options(g,g.rows.find(t=>t.id===id),host?undefined:draft.choice)
  const e=eventNow()
@@ -110,12 +139,13 @@ function summary(t){
 }
 function player2(t){
  const phase=g.phase
- const top=`<div class="team company-head">${tag(t)} <strong>${rub(t.balance)}</strong>${phase==='active'?`<b id="clock"></b>`:''}</div>`
+ const top=`<div class="company-head">${tag(t)}${phase==='active'?`<b id="clock"></b>`:''}<div class="metrics">
+ <div><small>Капитал</small><strong>${rub(t.balance)}</strong></div><div><small>Качество</small><strong>${t.level}</strong></div><div><small>Место</small><strong>${rank(t)} из ${g.rows.length}</strong></div></div></div>`
  const profile=`<details id="profile"><summary>Показатели компании</summary>Тариф ${rub(t.price)} · качество ${t.level} · репутация ${t.reputation}</details>`
- if(phase==='final')return top+finale()+view2.history(g,t)
+ if(phase==='final')return top+podium()+view2.history(g,t)
  if(phase==='results')return top+view2.result(g,t)+profile+view2.history(g,t)
  if(phase==='closed')return top+'<p>Считаем результаты…</p>'
- if(picks[uid])return top+`<p>Решение принято. Ожидаем остальные команды.</p><p id="countReady">${progress()}</p>`
+ if(picks[uid])return top+`<p>Решение принято. Ожидаем остальные команды.</p>${readyMeter()}`
  return top+view2.prompt(g)+(g.paused?'<p>Игра приостановлена.</p>':choice(uid))+profile+view2.history(g,t)
 }
 
@@ -125,7 +155,7 @@ function player(t){
  const info=`<div class="team">${tag(t)}${debt(t)}<div>${rub(t.balance)} · Качество ${t.level}</div>${active?`<div class="line">Раунд ${g.round} из ${g.deck.length}<b id="clock"></b></div>`:''}</div>`
  let body
  if(g.phase==='results')body=summary(t)+'<small>Обсудите результат. Ведущий продолжит игру.</small>'
- else if(g.phase==='final')body=finale()
+ else if(g.phase==='final')body=podium()
  else if(!active)body='Считаем результаты…'
  else if(picks[uid])body=`<section><h2>Ваше решение принято. Ожидаем остальные команды.</h2><p id="countReady">${progress()}</p></section>`
  else body=eventCard()+(g.paused?'Игра приостановлена':choice(uid))
@@ -140,24 +170,6 @@ function ranking(){
 }
 const logs=t=>t.log||[]
 const total=t=>logs(t).reduce((s,l)=>s+l.customers+(l.contract||0),0)
-function best(t){
- const b=logs(t).reduce((a,l)=>!a||l.profit>a.profit?l:a,null)
- return b?`${b.round} · ${rub(b.price)} · ${version2()?cases[g.deck[b.round-1]].options[b.choice].name:strategies[b.strategy]}${b.auto?' (авто)':''} · ${rub(b.profit)}`:'—'
-}
-function totals(){
- return [['Место','Компания','Старт, ₽','Итог, ₽','Общая прибыль, ₽','Покупатели','Качество','Лучший раунд и решение'],...g.rows.map(t=>[rank(t),t.name,100000,t.balance,(version2()?logs(t).reduce((sum,r)=>sum+r.profit,0):t.balance-100000),total(t),t.level,best(t)])]
-}
-function download(){
- const data=totals().map(row=>row.map(v=>{
-   const text=typeof v==='string'&&/^[\s]*[=+@-]/.test(v)?"'"+v:String(v)
-   return '"'+text.replaceAll('"','""')+'"'
- }).join(';')).join('\r\n')
- const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob(['\ufeff',data],{type:'text/csv;charset=utf-8'}))
- a.download='Итоги-'+room+'.csv'
- a.click()
- setTimeout(()=>URL.revokeObjectURL(a.href),1000)
-}
 function recovery(t){
  let low=Infinity,best=0
  for(const l of logs(t)){
@@ -170,36 +182,35 @@ function awards(){
  const list=[['Лидер по покупателям',total],['Лидер качества',t=>t.level],['Самая экономная компания',t=>logs(t).filter(l=>!l.auto&&(version2()?l.action===0&&l.cash===0:l.strategy==='reserve')).length],['Главный демпингер',t=>t.dumps],['Лучшее восстановление после убытков',recovery]]
  return list.map(([name,score])=>{
    const max=Math.max(...g.rows.map(score))
-   return max>0?`<p>${name} (${score===recovery?rub(max):max}) — ${g.rows.filter(t=>score(t)===max).map(tag).join(', ')}</p>`:''
+   return max>0?`<p>${icon('medal')}${name} (${score===recovery?rub(max):max}) — ${g.rows.filter(t=>score(t)===max).map(tag).join(', ')}</p>`:''
  }).join('')
 }
-function finalTop(){
- return `<div class="line"><h1>Итоги игры</h1>${host?btn('csv','Скачать CSV')+btn('new','Новая игра','alt'):''}</div>
- <h2>Лучшая компания · ${g.rows.filter(t=>rank(t)===1).map(tag).join(', ')}</h2>
- <section class="scroll"><table>${totals().map((row,i)=>'<tr>'+row.map((v,j)=>i===0?'<th>'+v+'</th>':'<td>'+(j===1?tag(g.rows[i-1]):typeof v==='number'?v.toLocaleString('ru-RU'):esc(v))+'</td>').join('')+'</tr>').join('')}</table></section><section>${awards()}<small>При равном капитале место делится.</small></section>`
+function podium(){
+ const rows=g.rows.filter(t=>rank(t)<=3)
+ const change=t=>t.balance-100000
+ const place=t=>`<span class="place place-${rank(t)}">${rank(t)}</span>`
+ return `<div class="line"><h1>Итоги игры</h1><span class="room-chip">Раундов сыграно: ${g.round}</span></div>
+ <div class="final-grid"><div>${cup}</div><div><h2>Первые места</h2><div class="podium-list">
+ ${rows.map(t=>`<div class="podium-line">${place(t)}${tag(t)}<strong>${rub(t.balance)}</strong></div>`).join('')}</div>
+ ${host?btn('new','Новая игра '+icon('arrow'),'wide'):''}</div>
+ <section class="awards"><h2>Номинации</h2>${awards()}<small>При равном капитале место делится.</small></section></div>
+ <details><summary>Итоговый рейтинг</summary><div class="result-table"><table><thead><tr><th>Место</th><th>Компания</th><th>Изменение капитала</th><th>Капитал</th></tr></thead><tbody>
+ ${g.rows.map(t=>`<tr><td data-label="Место">${place(t)}</td><td data-label="Компания">${tag(t)}</td><td data-label="Изменение">${money(change(t))}</td><td data-label="Капитал">${rub(t.balance)}</td></tr>`).join('')}</tbody></table></div></details>`
 }
 
-function finale(){
- const all=g.rows.flatMap(t=>t.history), min=Math.min(...all), max=Math.max(...all)
- const y=n=>230-200*(n-min)/(max-min||1), x=i=>110+660*i/g.round
- return finalTop()+` <section><h2>Капитал по раундам, ₽</h2><div class="scroll"><svg viewBox="0 0 800 270" style="min-width:540px">
- ${[...new Set([max,Math.round((min+max)/2),min])].map(v=>`<text x="0" y="${y(v)+5}">${v}</text><path d="M110 ${y(v)}H770" stroke="#526074"/>`).join('')}
- ${g.rows[0].history.map((_,i)=>`<text x="${x(i)-5}" y="260">${i}</text>`).join('')}
- ${g.rows.map(t=>`<polyline points="${t.history.map((v,i)=>x(i)+','+y(v)).join(' ')}" fill="none" stroke="${color(t.index)}" stroke-width="3"><title>${esc(t.name)}</title></polyline>`).join('')}</svg></div>
- ${g.rows.map(tag).join('　')}</section>`
-}
 function render(){
  let body
  const key=g?.phase+':'+g?.round+':'+g?.paused
- if(key!==phaseKey){dialog.close();phaseKey=key}
+ const changed=key!==phaseKey
+ if(changed){dialog.close();phaseKey=key}
  if(g?.round!==lastRound){draft={};lastRound=g?.round}
- if(!requested&&host)body='<section class="start"><h1>Новая игра</h1><p>Создайте комнату и покажите QR-код капитанам. Для каждой команды нужен один телефон.</p><p>В лобби выберите число раундов и время на обсуждение. Итоги откроются автоматически.</p>'+btn('create','Создать комнату')+'</section>'
- else if(!g)body='<h2>Комната не найдена</h2><a href="#/play">Другой код</a>'
+ if(!requested&&host)body=home()
+ else if(!g)body='<section class="join-card"><h2>Комната не найдена</h2><a href="#/play">Другой код</a></section>'
  else if(host){
    if(g.host!==uid)body='Ведущий вошёл с другого устройства.'
    else if(g.phase==='lobby')body=lobby()
    else if(g.phase==='results')body=`<div class="line"><h1>Итоги раунда ${g.round}</h1>${btn('next',g.round===g.deck.length?'Подвести итоги':'Следующий раунд')}</div>`+ranking()
-   else body=g.phase==='final'?finale():running()
+   else body=g.phase==='final'?podium():running()
  }else if(g.phase==='lobby'){
    if(!teams[uid]&&$('#join'))return
    body=teams[uid]?`<h1>${esc(teams[uid])}</h1>Вы в игре. Ждём старта…<section>${view2.guide}</section>`:joinForm()
@@ -211,13 +222,14 @@ function render(){
  main.innerHTML=header()+body
  for(const id of opened)if($("#"+id))$("#"+id).open=true
  margin()
+ if(changed&&!matchMedia('(prefers-reduced-motion: reduce)').matches)main.animate([{opacity:.85},{opacity:1}],{duration:180})
  tick()
 }
 function joinForm(){
- return `<form id="join"><h1>Вход в игру</h1><label>Код комнаты<input name="code" inputmode="numeric" pattern="[0-9]{4}" required value="${requested?room:''}"></label>
+ return `<form id="join" class="surface join-card"><h1>Вход в игру</h1><label>Код комнаты<input name="code" inputmode="numeric" pattern="[0-9]{4}" required value="${requested?room:''}"></label>
  <label>Команда<input name="team" required maxlength="28" autocomplete="off"></label><button class="wide">Войти</button></form>`
 }
-const allowed=()=>g.phase==='active'&&!g.paused&&left()>0
+const allowed=()=>g?.phase==='active'&&!g.paused&&left()>0
 async function act(fn){
  if(busy)return
  busy=true
@@ -244,7 +256,7 @@ async function autoAdvance(){
 }
 let nextCount=0
 function tick(){
- if($('#net'))$('#net').textContent=connected?'':'Нет связи'
+ if($('#net'))$('#net').textContent=requested&&!connected?'Нет связи':''
  const el=$('#clock')
  if(el){
    const n=Math.ceil(left()/1000)
@@ -267,11 +279,9 @@ async function action(a){
  const [op,id]=a.split(':')
  if(['pause','more','manual','close'].includes(op)&&(g.phase!=='active'||(!g.paused&&!left())))return
  switch(op){
- case 'help':dialog.innerHTML=(version2()?view2.guide:lesson)+btn('cancel','Понятно','wide');return dialog.showModal()
+ case 'help':dialog.innerHTML=(!g?.round||version2()?view2.guide:lesson)+btn('cancel','Понятно','wide');return dialog.showModal()
  case 'create':
-   if(g)return location.reload()
-   await save('create')
-   return go('host',room)
+   return createRoom()
  case 'new':location.hash='/host';return
  case 'remove':if(confirm('Удалить команду '+teams[id]+'?'))await save('remove',null,id)
    return
@@ -293,7 +303,23 @@ async function action(a){
    margin()
    return
  case 'cancel':return dialog.close()
- case 'csv':return download()
+ case 'retry':return location.reload()
+ case 'copy':{
+   const url=$(".invite-link a")
+   if(!url)return
+   if(navigator.clipboard){
+     await navigator.clipboard.writeText(url.href)
+     const label=$('[data-a="copy"] span')
+     if(label)label.textContent='Скопировано'
+   }else{
+     const range=document.createRange()
+     range.selectNodeContents(url)
+     const selection=getSelection()
+     selection.removeAllRanges()
+     selection.addRange(range)
+   }
+   return
+ }
  case 'next':if(g.phase!=='results')return;return g.round===g.deck.length?change({phase:'final'}):startRound(g.round+1,g.rows,g.deck,g.duration)
  }
 }
@@ -349,27 +375,68 @@ document.onsubmit=e=>{
    }
  })
 }
+let connection,received=false
+const firstState=(game,list,choices)=>{
+ const countOnly=!host&&g?.phase==='active'&&game?.phase==='active'&&g.round===game.round&&g.end===game.end&&g.paused===game.paused&&!!picks[uid]===!!choices[uid]
+ g=game;teams=list;picks=choices
+ if(!requested)return
+ if(countOnly){
+   if($('#countReady'))$('#countReady').textContent=progress()
+   if($('#readyMeter'))$('#readyMeter').value=g.ready||1
+   tick()
+   return
+ }
+ render()
+ if($('#join')&&sessionStorage.pendingName){
+   $('[name=team]').value=sessionStorage.pendingName
+   sessionStorage.removeItem('pendingName')
+   $('#join').requestSubmit()
+ }
+}
+function connectToRoom(){
+ return connection??=new Promise((resolve,reject)=>{
+  const update=(...args)=>{
+    firstState(...args)
+    if(!received){received=true;resolve()}
+  }
+  const rejected=e=>{if(!received)reject(e);else fail()}
+  connect(room,update,rejected).catch(rejected)
+ })
+}
+function showConnecting(){
+ main.innerHTML=header()+`<section class="join-card"><h1>Подключение к комнате</h1><p id="connectStatus" role="status">Устанавливаем связь с игровой базой…</p>${btn('retry','Обновить страницу','alt')}</section>`
+}
+async function createRoom(){
+ const status=$('#startStatus'),button=$('[data-a="create"]')
+ button.disabled=true
+ status.textContent='Подключаемся к игровой базе…'
+ const slow=setTimeout(()=>{status.textContent='База отвечает медленно. Продолжаем подключение…'},5000)
+ let deadline
+ try{
+  await Promise.race([connectToRoom(),new Promise((_,reject)=>{deadline=setTimeout(reject,35000)})])
+  if(g)return location.reload()
+  await save('create')
+  requested=room
+  history.replaceState(null,'','#/host?room='+room)
+  if(g)render()
+  else showConnecting()
+  setInterval(tick,200)
+ }catch{
+  if(!received&&connection)connection.catch(()=>{connection=undefined})
+  status.textContent='Подключение не завершилось. Проверьте интернет и нажмите «Создать игру» ещё раз.'
+ }finally{clearTimeout(slow);clearTimeout(deadline);button.disabled=false}
+}
 document.body.className=host?'host':''
-if(!requested&&!host){
- main.innerHTML=header()+joinForm()+'<p><a href="#/host">Экран ведущего</a></p>'+(localStorage.lastRoom?`<a href="#/play?room=${esc(localStorage.lastRoom)}">Вернуться в игру</a>`:'')
- $('#net').remove()
+if(!requested){
+ if(host)render()
+ else{
+  main.innerHTML=header()+joinForm()+(localStorage.lastRoom?`<a href="#/play?room=${esc(localStorage.lastRoom)}">Вернуться в игру</a>`:'')
+ }
 }else{
- connect(room,(game,list,choices)=>{
-   const countOnly=!host&&g?.phase==='active'&&game?.phase==='active'&&g.round===game.round&&g.end===game.end&&g.paused===game.paused&&!!picks[uid]===!!choices[uid]
-   g=game;teams=list;picks=choices
-   if(countOnly){if($('#countReady'))$('#countReady').textContent=progress();tick();return}
-   render()
-   if($('#join')&&sessionStorage.pendingName){
-     $('[name=team]').value=sessionStorage.pendingName
-     sessionStorage.removeItem('pendingName')
-     $('#join').requestSubmit()
-   }
- },fail).catch(()=>{main.textContent='Ошибка подключения. Проверьте настройки Firebase или запустите локальный сервер по инструкции.'})
+ showConnecting()
+ setTimeout(()=>{if($('#connectStatus'))$('#connectStatus').textContent='База отвечает медленно. Оставьте страницу открытой или обновите её.'},5000)
+ connectToRoom().catch(()=>{if($('#connectStatus'))$('#connectStatus').textContent='Не удалось подключиться. Проверьте интернет и обновите страницу.'})
  setInterval(tick,200)
 }
-
-
-
-
 
 

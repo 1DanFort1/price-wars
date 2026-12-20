@@ -33,7 +33,7 @@ function handle({room,key,op,value,round,id},host){
   } else throw Error()
   return {}
 }
-const files=['index.html','stories.js','cases.mjs','company.mjs','view2.js','app.js','engine.mjs','store.js','style.css','firebaseConfig.js','qr.js']
+const files=['index.html','stories.js','cases.mjs','company.mjs','view2.js','visual.js','app.js','engine.mjs','store.js','style.css','firebaseConfig.js','qr.js']
 createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
   try{
@@ -46,8 +46,10 @@ createServer(async(req,res)=>{
       res.end(JSON.stringify(handle(JSON.parse(body),req.headers.host)))
     }else{
       const file=req.url==='/'?'index.html':new URL(req.url,'http://local').pathname.slice(1)
-      if(!files.includes(file)) throw Error()
-      res.setHeader('Content-Type',(file.endsWith('html')?'text/html':file.endsWith('css')?'text/css':'text/javascript')+'; charset=utf-8')
+      const photo=/^(office|scene-(0[1-9]|1[0-9]|2[0-5]))\.webp$/.test(file)
+      if(!files.includes(file)&&!photo) throw Error()
+      if(photo)res.setHeader('Cache-Control','public, max-age=86400')
+      res.setHeader('Content-Type',photo?'image/webp':(file.endsWith('html')?'text/html':file.endsWith('css')?'text/css':'text/javascript')+'; charset=utf-8')
       res.end(file==='firebaseConfig.js'&&process.env.FIREBASE!=='1'?'export default null':await readFile(new URL(file,import.meta.url)))
     }
   }catch{res.writeHead(400).end()}

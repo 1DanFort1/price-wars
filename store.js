@@ -27,8 +27,7 @@ export async function connect(room,update,fail){
     }
     send=async(...args)=>{
       if(args[0]==='fetch')return (await api('read')).picks
-      if(args[0]!=='create')await api(...args)
-      else return api(...args)
+      await api(...args)
       await read()
     }
     await read()
@@ -42,9 +41,9 @@ export async function connect(room,update,fail){
   uid=(user.currentUser||(await auth.signInAnonymously(user)).user).uid
   const path=k=>d.ref(db,'rooms/'+room+'/'+k)
   d.onValue(d.ref(db,'.info/serverTimeOffset'),s=>offset=s.val()||0)
-  d.onValue(d.ref(db,'.info/connected'),s=>connected=s.val())
   let g,teams,picks={},stop,previous
-  const sync=()=>{if(g!==undefined&&teams!==undefined) update(g,teams,picks)}
+  const sync=()=>{if(connected&&g!==undefined&&teams!==undefined) update(g,teams,picks)}
+  d.onValue(d.ref(db,'.info/connected'),s=>{connected=s.val();sync()})
   send=async(op,value,id,round)=>{
     if(!connected)throw Error()
     if(op==='fetch'){
@@ -58,7 +57,7 @@ export async function connect(room,update,fail){
     if(op==='create')return d.set(path('game'),{host:uid,phase:'lobby'})
     if(op==='join')return d.set(path('teams/'+uid),value)
     if(op==='remove')return d.remove(path('teams/'+id))
-    if(op==='pick')return d.set(path('picks/'+g.roundKey+'/'+id),value)
+    if(op==='pick')return d.set(path('picks/'+(g.version===2?'v2-':'')+round+'/'+id),value)
     const result=await d.runTransaction(path('game'),current=>{
       if(!current || current.host!==uid || (current.rev||0)+1!==value.rev)return
       return value
