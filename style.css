@@ -66,3 +66,28 @@ li{margin:.5em 0}ol{padding-left:1.25em}
 @media(max-width:800px){.grid{display:block}.host main{padding:12px}.code,#clock{font-size:2.4em}.news{font-size:.94em;padding:.65em}header{margin-bottom:4px;padding:5px 0}.team{font-size:.94em}}
 @media(max-width:385px){.prices .option{font-size:14px}.prices small{font-size:13px}}
 .start{max-width:38em;margin:4vh auto}.start p{margin:1em 0}.prices b{white-space:normal}.prices span{display:block}.prices small{margin-top:4px}.prices b{font-size:.96em}.host .scroll svg{display:block;max-height:46vh;margin:auto}
+:root{color-scheme:light}
+body{background:#f8f9fa;--paper:#fff;--line:#cbd1d7;--muted:#4b5460;--accent:#305e57;--good:#28664b;--tint:#edf1ef;color:#20272f}
+.host{background:#f3f5f6;color:#20272f;--paper:#fff;--line:#c5cdd1;--muted:#4b5460;--accent:#305e57;--good:#28664b;--bad:#a12828;--tint:#e7eeeb;color-scheme:light}
+header{margin-bottom:10px}
+.version{display:inline;font-size:.75em;margin-left:.35em}
+.team{background:#f8f9fa}
+.company-head{display:flex;align-items:center;justify-content:space-between;gap:7px;min-height:44px}
+.company-head #clock{min-width:3ch}
+.brief{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:.45em 0 .75em;margin-bottom:8px}
+.round-grid{grid-template-columns:minmax(0,3fr) minmax(230px,1fr)}
+.timer{padding:.35em;margin:0}
+.timer button{font-size:.76em;min-height:30px}
+.timer #clock{font-size:2.1em}
+.scenario-option{display:flex;gap:.65em;border-bottom:1px solid var(--line);padding:.55em 0;align-items:flex-start}
+.scenario-option label,.scenario-option>div{display:block;flex:1;cursor:pointer}
+.scenario-option span{display:block;font-size:.94em;margin-top:.18em}
+.scenario-option input{margin-top:.22em}
+.scenario-option:has(input:checked){background:var(--tint)}
+.project-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1.2em;margin-bottom:.6em}
+.project-options .scenario-option{padding:.35em 0;font-size:.9em}
+.note{font-size:.9em;color:var(--muted)}
+.outcome{white-space:normal;min-width:15em;max-width:28em}
+.start{margin:2vh 0}
+input[type=radio]{width:19px;height:19px}
+@media(max-width:800px){.project-options{display:block}.round-grid{display:block}.timer #clock{font-size:1.75em}}

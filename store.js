@@ -50,7 +50,7 @@ export async function connect(room,update,fail){
     if(op==='fetch'){
       // Read only after the server has committed the close. Never settle from offline cache.
       const token=await user.currentUser.getIdToken()
-      const url=config.databaseURL.replace(/\/$/,'')+'/rooms/'+room+'/picks/'+round+'.json'
+      const url=config.databaseURL.replace(/\/$/,'')+'/rooms/'+room+'/picks/'+g.roundKey+'.json'
       const res=await fetch(url+'?auth='+encodeURIComponent(token),{cache:'no-store',signal:AbortSignal.timeout(9000)})
       if(!res.ok)throw Error()
       return (await res.json())||{}
@@ -58,7 +58,7 @@ export async function connect(room,update,fail){
     if(op==='create')return d.set(path('game'),{host:uid,phase:'lobby'})
     if(op==='join')return d.set(path('teams/'+uid),value)
     if(op==='remove')return d.remove(path('teams/'+id))
-    if(op==='pick')return d.set(path('picks/'+round+'/'+id),value)
+    if(op==='pick')return d.set(path('picks/'+g.roundKey+'/'+id),value)
     const result=await d.runTransaction(path('game'),current=>{
       if(!current || current.host!==uid || (current.rev||0)+1!==value.rev)return
       return value
@@ -68,8 +68,8 @@ export async function connect(room,update,fail){
   d.onValue(path('teams'),s=>{teams=s.val()||{};sync()},fail)
   d.onValue(path('game'),s=>{
     g=s.val()
-    if(g?.round!==previous){
-      previous=g?.round
+    if(g?.roundKey!==previous){
+      previous=g?.roundKey
       stop?.()
       picks={}
       if(previous){

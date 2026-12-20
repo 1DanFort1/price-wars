@@ -1,6 +1,10 @@
+import {cases,newDeck} from './cases.mjs'
+import {newCompany,roundCase,settleCompanies,encode,rolls} from './company.mjs'
+import * as view2 from './view2.js'
 import {stories} from './stories.js'
 import {events,market,unit,initial,rub,strategies,settle,scenario} from './engine.mjs'
 import {uid,link,connected,connect,save,now} from './store.js'
+const version2=()=>g?.version===2
 const $=s=>document.querySelector(s), main=$('main'), dialog=$('dialog')
 const [route,query]=location.hash.slice(1).split('?')
 const host=route==='/host'
@@ -24,7 +28,7 @@ const fail=(msg)=>{
 }
 const debt=t=>t.balance<0?' <em>В долгу</em>':''
 function header(){
- return `<header><b>Ценовые войны</b>${!host&&g?.round?btn('help','Как играть','small'):''}<span id="net"></span>${requested&&(host||!g?.round)?'Комната '+room:''}</header>`
+ return `<header><b>Ценовые войны <small class="version">2.0</small></b>${!host&&g?.round?btn('help','Как играть','small'):''}<span id="net"></span>${requested&&(host||!g?.round)?'Комната '+room:''}</header>`
 }
 function lobby(){
  const url=(link||location.href.split('#')[0])+'#/play?room='+room
@@ -35,8 +39,8 @@ function lobby(){
  return `<div class="grid"><section class="center"><h2>Вход для капитанов</h2>
  <div class="qr">${qr.createSvgTag(6)}</div><div class="code">${room}</div>
  <a href="${esc(url)}">${esc(url)}</a></section>
- <div><section><h2>Настройки игры</h2>
- <details id="extras"><summary>Сценарий и правила</summary><select id="mode"><option value="random">Случайные события</option><option value="classic" ${mode==='classic'?'selected':''}>Классические 6 раундов</option></select><small>Первые решения можно обсудить в лобби. Когда все ответят или время истечёт, итоги откроются сами. Следующий раунд запускаете вы.</small></details>
+ <div><section><h2>Настройки занятия</h2>
+ <details id="extras"><summary>Формат занятия</summary><select id="mode"><option value="random">Случайные события</option><option value="classic" ${mode==='classic'?'selected':''}>Шесть раундов для занятия</option></select><small>Сценарии перемешиваются. Когда все ответят или время истечёт, итоги откроются сами.</small></details>
  <div class="pair"><label>Раундов<input type="number" id="count" min="1" max="25" value="${mode==='classic'?6:count}" ${mode==='classic'?'disabled':''}></label>
  <label>Секунд на раунд<input type="number" id="seconds" min="5" max="3600" value="${seconds}"></label></div>
  ${btn('start','Начать игру','wide')}</section><section><h2>Команды · ${list.length}</h2>
@@ -62,10 +66,11 @@ function eventCard(){
 }
 function running(){
  if(g.phase==='closed')return '<section><h2>Приём завершён. Считаем результаты…</h2></section>'
- return `<div class="grid">${eventCard()}<section class="center timer"><div id="clock"></div>${btn('pause',g.paused?'Продолжить':'Пауза','alt')}${btn('more','+30 сек','alt')}<br>${btn('close','Завершить раунд досрочно','small')}</section></div>
- <h2>${progress()}</h2><section class="roster">${g.rows.map(t=>`<div class="line">${tag(t)}${picks[t.id]?'<strong class="green">Принято</strong>':'<span>Обсуждают</span>'+(g.paused?'':btn('manual:'+t.id,'Ввести вручную','small'))}</div>`).join('')}</section>`
+ return `<div class="grid round-grid">${version2()?view2.prompt(g):eventCard()}<section class="center timer"><div id="clock"></div>${btn('pause',g.paused?'Продолжить':'Пауза','alt')}${btn('more','+30 сек','alt')}<br>${btn('close','Завершить раунд досрочно','small')}</section></div>
+ ${version2()?view2.options(g):''}<h2>${progress()}</h2><section class="roster">${g.rows.map(t=>`<div class="line">${tag(t)}${picks[t.id]?'<strong class="green">Принято</strong>':'<span>Обсуждают</span>'+(g.paused?'':btn('manual:'+t.id,'Ввести вручную','small'))}</div>`).join('')}</section>`
 }
 function choice(id){
+ if(version2())return view2.options(g,g.rows.find(t=>t.id===id),host?undefined:draft.choice)
  const e=eventNow()
  const radio=(k,v,title,desc)=>`<label class="option"><input type="radio" name="${k}" value="${v}" ${draft[k]==v?'checked':''} required><span>${title}<small>${desc}</small></span></label>`
  const last=g.round===g.deck.length
@@ -81,6 +86,7 @@ function choice(id){
 function margin(){
  const form=$('#decision')
  if(!form)return
+ if(version2())return
  const cost=unit(eventNow(),form.elements.strategy.value)
  form.querySelectorAll('[data-price]').forEach(b=>b.textContent='Остаётся '+rub(+b.dataset.price-cost))
  $('#unit').textContent=`С каждой продажи вычли ${rub(cost)} за обслуживание. Остальные расходы ещё не учтены.`
@@ -102,7 +108,19 @@ function summary(t){
  ${stat(t.profit<0?'Убыток':'Чистая прибыль',money(t.profit))}
  <p>После обслуживания оставалось ${rub(per)} с лицензии. Чтобы покрыть остальные ${rub(overhead)}, нужно было продать ${needed}. ${why}</p></section>`
 }
+function player2(t){
+ const phase=g.phase
+ const top=`<div class="team company-head">${tag(t)} <strong>${rub(t.balance)}</strong>${phase==='active'?`<b id="clock"></b>`:''}</div>`
+ const profile=`<details id="profile"><summary>Показатели компании</summary>Тариф ${rub(t.price)} · качество ${t.level} · репутация ${t.reputation}</details>`
+ if(phase==='final')return top+finale()+view2.history(g,t)
+ if(phase==='results')return top+view2.result(g,t)+profile+view2.history(g,t)
+ if(phase==='closed')return top+'<p>Считаем результаты…</p>'
+ if(picks[uid])return top+`<p>Решение принято. Ожидаем остальные команды.</p><p id="countReady">${progress()}</p>`
+ return top+view2.prompt(g)+(g.paused?'<p>Игра приостановлена.</p>':choice(uid))+profile+view2.history(g,t)
+}
+
 function player(t){
+ if(version2())return player2(t)
  const active=g.phase==='active'
  const info=`<div class="team">${tag(t)}${debt(t)}<div>${rub(t.balance)} · Качество ${t.level}</div>${active?`<div class="line">Раунд ${g.round} из ${g.deck.length}<b id="clock"></b></div>`:''}</div>`
  let body
@@ -115,18 +133,19 @@ function player(t){
 }
 
 function ranking(){
+ if(version2())return view2.ranking(g,tag,money)
  return `<section class="scroll"><table><thead><tr><th>Место</th><th>Команда</th><th>Цена</th><th>Стратегия</th><th>Покупатели</th><th>Прибыль</th><th>Капитал</th><th>Качество</th></tr></thead><tbody>
  ${g.rows.map(t=>`<tr><td>${rank(t)}</td><td>${tag(t)}${debt(t)}</td><td>${rub(t.price)}${t.price===140?'<em>Демпинг</em>':''}</td><td>${strategies[t.strategy]}${t.auto?'<small>Автовыбор</small>':''}</td>
  <td>${t.customers}<div class="bar" style="background:${color(t.index)};width:${100*t.customers/market(eventNow(),g.rows.length)}%"></div></td><td>${money(t.profit)}</td><td><b>${rub(t.balance)}</b></td><td>${t.level}</td></tr>`).join('')}</tbody></table></section>`
 }
 const logs=t=>t.log||[]
-const total=t=>logs(t).reduce((s,l)=>s+l.customers,0)
+const total=t=>logs(t).reduce((s,l)=>s+l.customers+(l.contract||0),0)
 function best(t){
  const b=logs(t).reduce((a,l)=>!a||l.profit>a.profit?l:a,null)
- return b?`${b.round} · ${rub(b.price)} · ${strategies[b.strategy]}${b.auto?' (авто)':''} · ${rub(b.profit)}`:'—'
+ return b?`${b.round} · ${rub(b.price)} · ${version2()?cases[g.deck[b.round-1]].options[b.choice].name:strategies[b.strategy]}${b.auto?' (авто)':''} · ${rub(b.profit)}`:'—'
 }
 function totals(){
- return [['Место','Компания','Старт, ₽','Итог, ₽','Прибыль, ₽','Покупатели','Качество','Лучший раунд и решение'],...g.rows.map(t=>[rank(t),t.name,100000,t.balance,t.balance-100000,total(t),t.level,best(t)])]
+ return [['Место','Компания','Старт, ₽','Итог, ₽','Общая прибыль, ₽','Покупатели','Качество','Лучший раунд и решение'],...g.rows.map(t=>[rank(t),t.name,100000,t.balance,(version2()?logs(t).reduce((sum,r)=>sum+r.profit,0):t.balance-100000),total(t),t.level,best(t)])]
 }
 function download(){
  const data=totals().map(row=>row.map(v=>{
@@ -148,7 +167,7 @@ function recovery(t){
  return best
 }
 function awards(){
- const list=[['Лидер по покупателям',total],['Лидер качества',t=>t.level],['Самая экономная компания',t=>logs(t).filter(l=>!l.auto&&l.strategy==='reserve').length],['Главный демпингер',t=>t.dumps],['Лучшее восстановление после убытков',recovery]]
+ const list=[['Лидер по покупателям',total],['Лидер качества',t=>t.level],['Самая экономная компания',t=>logs(t).filter(l=>!l.auto&&(version2()?l.action===0&&l.cash===0:l.strategy==='reserve')).length],['Главный демпингер',t=>t.dumps],['Лучшее восстановление после убытков',recovery]]
  return list.map(([name,score])=>{
    const max=Math.max(...g.rows.map(score))
    return max>0?`<p>${name} (${score===recovery?rub(max):max}) — ${g.rows.filter(t=>score(t)===max).map(tag).join(', ')}</p>`:''
@@ -183,7 +202,7 @@ function render(){
    else body=g.phase==='final'?finale():running()
  }else if(g.phase==='lobby'){
    if(!teams[uid]&&$('#join'))return
-   body=teams[uid]?`<h1>${esc(teams[uid])}</h1>Вы в игре. Ждём старта…<section>${lesson}</section>`:joinForm()
+   body=teams[uid]?`<h1>${esc(teams[uid])}</h1>Вы в игре. Ждём старта…<section>${view2.guide}</section>`:joinForm()
  }else{
    const t=g.rows.find(x=>x.id===uid)
    body=t?player(t):'Игра уже началась. Новые команды войти не могут.'
@@ -215,12 +234,12 @@ async function autoAdvance(){
    if(!done&&count<=(base.ready||0))return
    if(!done&&Date.now()<nextCount)return
    if(!done)nextCount=Date.now()+650
-   return act(()=>change(done?{phase:'closed',ready:count,end:now()}:{ready:count},base))
+   return act(()=>change(done?closedPatch(base,{ready:count,end:now()}):{ready:count},base))
  }
  if(base.phase==='closed')return act(async()=>{
    const choices=await save('fetch',null,null,base.round)
    if(!connected||g.phase!=='closed'||g.round!==base.round)return
-   await change({phase:'results',rows:settle(base,choices)},base)
+   await change({phase:'results',rows:base.version===2?settleCompanies(base,choices):settle(base,choices)},base)
  })
 }
 let nextCount=0
@@ -238,14 +257,17 @@ function tick(){
 document.addEventListener('visibilitychange',tick)
 window.addEventListener('online',tick)
 
-function startRound(round,rows,deck,duration){
- return change({phase:'active',ready:0,round,roundKey:String(round),rows,deck,duration,paused:false,end:now()+duration*1000})
+function closedPatch(game,extra={}){
+ return {phase:'closed',...extra,...(game.version===2?{rolls:rolls(game.rows)}:{})}
+}
+function startRound(round,rows,deck,duration,version=g.version||1){
+ return change({phase:'active',version,ready:0,round,roundKey:version===2?'v2-'+round:String(round),rows,deck,duration,paused:false,end:now()+duration*1000,rolls:null})
 }
 async function action(a){
  const [op,id]=a.split(':')
  if(['pause','more','manual','close'].includes(op)&&(g.phase!=='active'||(!g.paused&&!left())))return
  switch(op){
- case 'help':dialog.innerHTML=lesson+btn('cancel','Понятно','wide');return dialog.showModal()
+ case 'help':dialog.innerHTML=(version2()?view2.guide:lesson)+btn('cancel','Понятно','wide');return dialog.showModal()
  case 'create':
    if(g)return location.reload()
    await save('create')
@@ -257,12 +279,12 @@ async function action(a){
    if(g.phase!=='lobby')return
    if(!Object.keys(teams).length)return fail('Нужна хотя бы одна команда.')
    if(!$('#seconds').reportValidity()||!$('#count').reportValidity()||!seconds||(!count&&mode!=='classic'))return fail('Проверьте настройки.')
-   const rows=Object.entries(teams).map(([id,name],index)=>initial(id,name,index))
-   return startRound(1,rows,scenario(count,mode==='classic'),seconds)
+   const rows=Object.entries(teams).map(([id,name],index)=>newCompany(id,name,index))
+   return startRound(1,rows,newDeck(mode==='classic'?6:count),seconds,2)
  }
  case 'pause':return change(g.paused?{paused:false,end:now()+g.remaining}:{paused:true,remaining:left()})
  case 'more':return change(g.paused?{remaining:left()+30000}:{end:g.end+30000})
- case 'close':if(confirm('Закрыть приём решений? Пропуск — 190 ₽ и экономия.'))await change({phase:'closed'})
+ case 'close':if(confirm('Завершить раунд? Для команд без ответа будет применён вариант при пропуске.'))await change(closedPatch(g))
    return
  case 'manual': if(picks[id])return
    if(!allowed())return
@@ -314,6 +336,13 @@ document.onsubmit=e=>{
    }else{
      if(!allowed())return fail('Приём решений приостановлен или завершён.')
      const round=g.round
+     if(version2()){
+       const selected=Number(data.choice), option=roundCase(g).options[selected]
+       if(!option||!confirm('Подтвердить «'+option.name+'»?'))return
+       await save('pick',encode(selected),form.dataset.id,round)
+       dialog.close()
+       return
+     }
      if(!confirm('Отправить '+data.price+' ₽ · '+strategies[data.strategy]+'? Изменить решение нельзя.'))return
      await save('pick',{price:Number(data.price),strategy:data.strategy},form.dataset.id,round)
      dialog.close()
@@ -338,6 +367,8 @@ if(!requested&&!host){
  },fail).catch(()=>{main.textContent='Ошибка подключения. Проверьте настройки Firebase или запустите локальный сервер по инструкции.'})
  setInterval(tick,200)
 }
+
+
 
 
 
