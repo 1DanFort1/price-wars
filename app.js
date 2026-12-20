@@ -4,7 +4,7 @@ import {newCompany,roundCase,settleCompanies,encode,rolls} from './company.mjs'
 import * as view2 from './view2.js'
 import {stories} from './stories.js'
 import {events,market,unit,rub,strategies,settle} from './engine.mjs'
-import {uid,link,connected,connect,save,now} from './store.js'
+import {uid,link,connected,connect,save,now} from './store.js?v=4'
 const version2=()=>g?.version===2
 const $=s=>document.querySelector(s), main=$('main'), dialog=$('dialog')
 const [route,query]=location.hash.slice(1).split('?')
@@ -438,5 +438,6 @@ if(!requested){
  connectToRoom().catch(()=>{if($('#connectStatus'))$('#connectStatus').textContent='Не удалось подключиться. Проверьте интернет и обновите страницу.'})
  setInterval(tick,200)
 }
+
 
 

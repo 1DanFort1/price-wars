@@ -34,8 +34,9 @@ export async function connect(room,update,fail){
     setInterval(()=>read().catch(()=>{connected=false}),300)
     return
   }
-  const base='https://www.gstatic.com/firebasejs/11.10.0/firebase-'
-  const [app,auth,d]=await Promise.all(['app','auth','database'].map(k=>import(base+k+'.js')))
+  const [app,auth,d]=await Promise.all([
+    import('./firebase-app.js'),import('./firebase-auth.js'),import('./firebase-database.js')
+  ])
   const a=app.initializeApp(config), user=auth.getAuth(a), db=d.getDatabase(a)
   await user.authStateReady()
   uid=(user.currentUser||(await auth.signInAnonymously(user)).user).uid

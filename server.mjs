@@ -33,7 +33,7 @@ function handle({room,key,op,value,round,id},host){
   } else throw Error()
   return {}
 }
-const files=['index.html','stories.js','cases.mjs','company.mjs','view2.js','visual.js','app.js','engine.mjs','store.js','style.css','firebaseConfig.js','qr.js']
+const files=['index.html','stories.js','cases.mjs','company.mjs','view2.js','visual.js','app.js','engine.mjs','store.js','style.css','firebaseConfig.js','firebase-app.js','firebase-auth.js','firebase-database.js','qr.js']
 createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
   try{
